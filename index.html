@@ -422,22 +422,32 @@ function norm(o){
 }
 const dbp=$('#dbp');
 const fdate=v=>{try{return new Date(v).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}catch(e){return v}};
-async function saveDb(force){
+function buildBody(){
+  const c=calc,pr=(S.prNo||'').trim();
+  const data=Object.assign({},S,{example:false});delete data.dbId;
+  return{pr_no:pr,best_supplier:c.b>=0?c.names[c.b]:null,total_best:c.selTotal||null,currency:S.cur,supplier_count:S.n,data};
+}
+async function saveDb(mode){
   const pr=(S.prNo||'').trim();
   if(!pr){toast('Isi NO PR di kop dulu');$('#prNo').focus();return}
+  if(!mode&&S.dbId){
+    dbp.hidden=false;
+    dbp.innerHTML='<div class="msg"><span></span><button class="btn primary" id="svU">Perbarui data ini</button><button class="btn" id="svN">Simpan sebagai data baru</button><button class="btn" id="svC">Batal</button></div>';
+    dbp.querySelector('span').textContent='Form ini dibuka dari database (NO PR "'+pr+'"). Mau diperbarui atau disimpan sebagai data baru?';
+    $('#svU').onclick=()=>{dbp.hidden=true;saveDb('update')};
+    $('#svN').onclick=()=>{dbp.hidden=true;saveDb('new')};
+    $('#svC').onclick=()=>{dbp.hidden=true};
+    return;
+  }
   try{
-    if(!force){
-      const ex=await sb('quotations?pr_no=eq.'+encodeURIComponent(pr)+'&select=updated_at');
-      if(ex&&ex.length){
-        dbp.hidden=false;
-        dbp.innerHTML='<div class="msg"><span></span><button class="btn danger" id="ovY">Ya, perbarui</button><button class="btn" id="ovN">Batal</button></div>';
-        dbp.querySelector('span').textContent='NO PR "'+pr+'" sudah tersimpan ('+fdate(ex[0].updated_at)+'). Perbarui dengan isi form sekarang?';
-        $('#ovY').onclick=()=>{dbp.hidden=true;saveDb(true)};$('#ovN').onclick=()=>{dbp.hidden=true};return;
-      }
+    const body=buildBody();
+    if(mode==='update'&&S.dbId){
+      const r=await sb('quotations?id=eq.'+encodeURIComponent(S.dbId),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
+      if(r&&r.length){save();toast('Data diperbarui: '+pr);return}
+      toast('Data asli sudah terhapus, disimpan sebagai data baru');
     }
-    const c=calc;
-    const body={pr_no:pr,best_supplier:c.b>=0?c.names[c.b]:null,total_best:c.selTotal||null,currency:S.cur,supplier_count:S.n,data:Object.assign({},S,{example:false})};
-    await sb('quotations?on_conflict=pr_no',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
+    const r=await sb('quotations',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
+    S.dbId=r&&r[0]?r[0].id:undefined;save();
     toast('Tersimpan ke database: '+pr);
   }catch(e){toast('Gagal menyimpan: '+e.message)}
 }
@@ -445,33 +455,34 @@ async function openDb(q){
   q=(q||'').replace(/[*,()%]/g,'').trim();
   dbp.hidden=false;
   if(!dbp.querySelector('#dbQ')){
-    dbp.innerHTML='<div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Tutup</button></div><div class="hint" style="margin-bottom:8px">Klik baris untuk membuka dan mengedit. Setelah diubah, klik Simpan ke database untuk memperbarui.</div><div id="dbList" class="dbl"></div>';
+    dbp.innerHTML='<div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Tutup</button></div><div class="hint" style="margin-bottom:8px">Klik baris untuk membuka dan mengedit. Tombol Hapus menghapus satu data yang salah simpan. NO PR yang sama boleh tersimpan lebih dari satu.</div><div id="dbList" class="dbl"></div>';
     $('#dbQ').addEventListener('input',e=>{clearTimeout(openDb.t);openDb.t=setTimeout(()=>openDb(e.target.value),300)});
     $('#dbClose').onclick=()=>{dbp.hidden=true;dbp.innerHTML=''};
   }
   const L=$('#dbList');L.textContent='Memuat...';
   try{
     const f=q?'&pr_no=ilike.*'+encodeURIComponent(q)+'*':'';
-    const rows=await sb('quotations?select=pr_no,best_supplier,total_best,currency,updated_at&order=updated_at.desc&limit=50'+f);
+    const rows=await sb('quotations?select=id,pr_no,best_supplier,total_best,currency,updated_at&order=updated_at.desc&limit=100'+f);
     L.textContent='';
     if(!rows||!rows.length){L.textContent=q?'Tidak ada NO PR yang cocok.':'Belum ada data tersimpan.';L.style.padding='10px 12px';return}
     L.style.padding='';
     const h=document.createElement('div');h.className='dbr dbh';
-    ['NO PR','Best Supplier','Total','Disimpan'].forEach(t=>{const x=document.createElement('span');x.textContent=t;h.appendChild(x)});const hw=document.createElement('div');hw.className='dbw';hw.appendChild(h);const sp=document.createElement('span');sp.className='dbsp';hw.appendChild(sp);L.appendChild(hw);
+    ['NO PR','Best Supplier','Total','Disimpan'].forEach(t=>{const x=document.createElement('span');x.textContent=t;h.appendChild(x)});
+    const hw=document.createElement('div');hw.className='dbw';hw.appendChild(h);const sp=document.createElement('span');sp.className='dbsp';hw.appendChild(sp);L.appendChild(hw);
     rows.forEach(r=>{
-      const b=document.createElement('button');b.className='dbr';b.type='button';b.dataset.pr=r.pr_no;
+      const b=document.createElement('button');b.className='dbr';b.type='button';b.dataset.pr=r.pr_no;b.dataset.id=r.id;
       const v=[r.pr_no,r.best_supplier||'-',r.total_best?new Intl.NumberFormat(r.currency==='IDR'?'id-ID':'en-US',{style:'currency',currency:r.currency,maximumFractionDigits:r.currency==='IDR'?0:2}).format(r.total_best).replace(/ /g,' '):'-',fdate(r.updated_at)];
       v.forEach((t,i)=>{const x=document.createElement('span');x.textContent=t;if(i===2)x.className='mo';b.appendChild(x)});
-      b.onclick=()=>loadDb(r.pr_no);
+      b.onclick=()=>loadDb(r.id,r.pr_no);
       const w=document.createElement('div');w.className='dbw';w.appendChild(b);
       const d=document.createElement('button');d.type='button';d.className='dbdel';d.textContent='Hapus';d.setAttribute('aria-label','Hapus '+r.pr_no);
-      d.onclick=()=>askDel(w,r.pr_no);w.appendChild(d);L.appendChild(w);
+      d.onclick=()=>askDel(w,r.id,r.pr_no,r.best_supplier,r.updated_at);w.appendChild(d);L.appendChild(w);
     });
   }catch(e){L.textContent='Gagal memuat: '+e.message}
 }
-function askDel(w,pr){
+function askDel(w,id,pr,sup,when){
   w.textContent='';w.classList.add('dbconf');
-  const m=document.createElement('span');m.textContent='Hapus NO PR "'+pr+'" dari database? Tidak bisa dikembalikan.';
+  const m=document.createElement('span');m.textContent='Hapus data NO PR "'+pr+'"'+(sup?' ('+sup+')':'')+', disimpan '+fdate(when)+'? Tidak bisa dikembalikan.';
   const y=document.createElement('button');y.className='btn danger';y.type='button';y.textContent='Ya, hapus';
   const n=document.createElement('button');n.className='btn';n.type='button';n.textContent='Batal';
   w.append(m,y,n);
@@ -479,21 +490,22 @@ function askDel(w,pr){
   y.onclick=async()=>{
     y.disabled=true;
     try{
-      const r=await sb('quotations?pr_no=eq.'+encodeURIComponent(pr),{method:'DELETE',headers:{Prefer:'return=representation'}});
+      const r=await sb('quotations?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{Prefer:'return=representation'}});
       if(!r||!r.length)throw new Error('data tidak terhapus (cek izin database)');
+      if(S.dbId===id){S.dbId=undefined;save()}
       toast('Dihapus: '+pr);
     }catch(e){toast('Gagal menghapus: '+e.message)}
     openDb($('#dbQ')?$('#dbQ').value:'');
   };
 }
-async function loadDb(pr){
+async function loadDb(id,pr){
   try{
-    const rows=await sb('quotations?pr_no=eq.'+encodeURIComponent(pr)+'&select=data');
+    const rows=await sb('quotations?id=eq.'+encodeURIComponent(id)+'&select=data');
     if(!rows||!rows.length){toast('Data tidak ditemukan');return}
-    S=norm(rows[0].data);S.prNo=pr;draw();save();dbp.hidden=true;dbp.innerHTML='';toast('Dibuka: '+pr);
+    S=norm(rows[0].data);S.prNo=pr;S.dbId=id;draw();save();dbp.hidden=true;dbp.innerHTML='';toast('Dibuka: '+pr);
   }catch(e){toast('Gagal membuka: '+e.message)}
 }
-$('#dbSave').onclick=()=>saveDb(false);
+$('#dbSave').onclick=()=>saveDb();
 $('#dbOpen').onclick=()=>openDb('');
 
 /* PDF */
