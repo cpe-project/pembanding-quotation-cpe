@@ -21,6 +21,28 @@ body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--sans);
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;max-width:1500px;margin:0 auto;align-items:start}
+.app>.wrap{max-width:none;margin:0;min-width:0}
+.side{position:sticky;top:max(12px,env(safe-area-inset-top,0px));background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 24px);overflow-y:auto}
+.side>div:not(.sg),.side #dbGrp{display:flex;flex-direction:column;gap:6px}
+.side #dbGrp[hidden]{display:none}
+.side .sg{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:10px;font-weight:600}
+.side .sg.first{margin-top:0}
+.side .btn{width:100%;text-align:left}
+.side #resetArea{display:block}
+.side .confirm{flex-direction:column;align-items:stretch}
+.side .cur{flex-direction:column;align-items:stretch;gap:4px;font-size:.85rem}
+.side .cur select{width:100%}
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;max-height:none;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .side .sg{width:100%;margin-top:6px}
+  .side #dbGrp{flex-direction:row;flex-wrap:wrap;width:100%}
+  .side #dbGrp .sg{width:100%}
+  .side .btn{width:auto}
+  .side .cur{flex-direction:row;align-items:center}
+  .side .cur select{width:auto}
+}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .bar .grp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:500}
@@ -126,22 +148,26 @@ tfoot .sub.warn{color:var(--warn)}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 
-<div class="wrap">
-  <div class="bar">
-    <div class="grp">
-      <button class="btn primary" id="pdf">Download PDF</button>
-      <button class="btn" id="copy">Salin tabel (untuk Excel)</button>
-      <button class="btn" id="dbSave" hidden>Simpan ke database</button>
-      <button class="btn" id="dbOpen" hidden>Buka dari database</button>
-      <button class="btn" id="example">Muat contoh</button>
-      <span id="resetArea"><button class="btn danger" id="reset">Kosongkan form</button></span>
-    </div>
-    <div class="grp"><label class="cur">Jumlah supplier
-      <select id="nSup"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
-    <label class="cur">Mata uang
-      <select id="cur"><option value="IDR">Rupiah (Rp)</option><option value="USD">US Dollar ($)</option></select>
-    </label></div>
+<div class="app">
+<aside class="side" aria-label="Menu aplikasi">
+  <div class="sg first">Dokumen</div>
+  <button class="btn primary" id="pdf">Download PDF</button>
+  <button class="btn" id="copy">Salin tabel (untuk Excel)</button>
+  <div id="dbGrp" hidden>
+    <div class="sg">Database</div>
+    <button class="btn" id="dbSave">Simpan ke database</button>
+    <button class="btn" id="dbOpen">Buka dari database</button>
   </div>
+  <div class="sg">Form</div>
+  <button class="btn" id="example">Muat contoh</button>
+  <span id="resetArea"><button class="btn danger" id="reset">Kosongkan form</button></span>
+  <div class="sg">Pengaturan</div>
+  <label class="cur">Jumlah supplier
+    <select id="nSup"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  <label class="cur">Mata uang
+    <select id="cur"><option value="IDR">Rupiah (Rp)</option><option value="USD">US Dollar ($)</option></select></label>
+</aside>
+<div class="wrap">
   <div class="note" id="exNote" hidden>
     <span>Data di bawah hanya contoh. Ubah langsung atau kosongkan form untuk mulai dari nol.</span>
   </div>
@@ -174,6 +200,7 @@ tfoot .sub.warn{color:var(--warn)}
 
     <div class="sign" id="sign"></div>
   </div>
+</div>
 </div>
 <datalist id="units"><option value="pcs"><option value="unit"><option value="set"><option value="box"><option value="roll"><option value="meter"><option value="pak"><option value="lembar"><option value="buah"><option value="lot"><option value="kg"><option value="liter"></datalist>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -407,7 +434,7 @@ $('#autoRec').onclick=()=>{
 /* Supabase (hanya di file HTML mandiri; di dalam Claude koneksi keluar diblokir) */
 const SB_URL='https://iljzjwuflwkqwdofxegr.supabase.co',SB_KEY='sb_publishable_1cvRUzcfY1U3jPl3PNM1Xw_cTAxDYK2';
 const dbOn=!window.claude;
-if(dbOn){$('#dbSave').hidden=false;$('#dbOpen').hidden=false}
+if(dbOn)$('#dbGrp').hidden=false;
 async function sb(path,opt={}){
   const r=await fetch(SB_URL+'/rest/v1/'+path,Object.assign({},opt,{headers:Object.assign({apikey:SB_KEY,'Content-Type':'application/json'},opt.headers||{})}));
   if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||('HTTP '+r.status))}
