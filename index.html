@@ -39,7 +39,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .dbp .dbq input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:var(--field)}
 .dbp .dbl{display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:6px;overflow:hidden}
 .dbp .dbr{display:grid;grid-template-columns:1.2fr 1.4fr 1.1fr 1fr;gap:8px;text-align:left;border:0;border-bottom:1px solid var(--line-soft);background:var(--paper);padding:9px 12px;cursor:pointer;min-width:0}
-.dbp .dbr:last-child{border-bottom:0}
+.dbp .dbw{display:flex;border-bottom:1px solid var(--line-soft);background:var(--paper);min-width:0}
+.dbp .dbw:last-child{border-bottom:0}
+.dbp .dbw .dbr{flex:1;border-bottom:0}
+.dbp .dbdel,.dbp .dbsp{width:76px;flex:0 0 76px}
+.dbp .dbdel{border:0;border-left:1px solid var(--line-soft);background:transparent;color:var(--muted);cursor:pointer}
+.dbp .dbdel:hover{color:var(--bad);background:var(--accent-soft)}
+.dbp .dbconf{gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px}
+.dbp .dbconf span{flex:1;min-width:200px}
 .dbp .dbr:hover{background:var(--accent-soft)}
 .dbp .dbr span{overflow-wrap:anywhere;min-width:0}
 .dbp .dbr .mo{font-family:var(--mono);text-align:right}
@@ -168,6 +175,7 @@ tfoot .sub.warn{color:var(--warn)}
     <div class="sign" id="sign"></div>
   </div>
 </div>
+<datalist id="units"><option value="pcs"><option value="unit"><option value="set"><option value="box"><option value="roll"><option value="meter"><option value="pak"><option value="lembar"><option value="buah"><option value="lot"><option value="kg"><option value="liter"></datalist>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -177,7 +185,7 @@ tfoot .sub.warn{color:var(--warn)}
 const KEY='quotation-comparison-v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const blankItem=()=>({name:'',desc:'',pn:'',qty:'',p:['','','','','',''],sel:'auto'});
+const blankItem=()=>({name:'',desc:'',pn:'',qty:'',unit:'',p:['','','','','',''],sel:'auto'});
 const blankSup=()=>({name:'',lead:'',term:'',qno:'',ref:'',rem:''});
 const blankSign=()=>({app:{date:'',who:'auto'}});
 const LIMIT=5000000;
@@ -215,7 +223,8 @@ function example(){
     ['Switch jaringan','24 port Gigabit, unmanaged','SW-24G','2',['2150000','2090000','2240000']],
     ['Kabel LAN Cat6','Roll 305 m','CAB-C6-305','3',['1980000','2050000','1925000']]];
   while(S.sup.length<MAXS)S.sup.push(blankSup());
-  d.forEach((r,i)=>{S.items[i]={name:r[0],desc:r[1],pn:r[2],qty:r[3],p:r[4].concat(['','','']),sel:'auto'}});
+  const un=['unit','unit','set','unit','unit','roll'];
+  d.forEach((r,i)=>{S.items[i]={name:r[0],desc:r[1],pn:r[2],qty:r[3],unit:un[i],p:r[4].concat(['','','']),sel:'auto'}});
   S.rec='';
   return S;
 }
@@ -258,8 +267,8 @@ function renderInfo(){
   $('#infoT').style.minWidth=(190+S.n*190)+'px';
 }
 function renderHead(){
-  $('#theadI').innerHTML='<tr><th>No.</th><th class="l" style="width:17%">Item Name</th><th class="l" style="width:19%">Description</th><th class="l" style="width:11%">Part Number</th><th style="width:7%">Qty</th>'+IDX().map(i=>`<th id="h${i}"></th>`).join('')+'<th></th></tr>';
-  $('#itemsT').style.minWidth=(560+S.n*160)+'px';
+  $('#theadI').innerHTML='<tr><th>No.</th><th class="l" style="width:17%">Item Name</th><th class="l" style="width:19%">Description</th><th class="l" style="width:11%">Part Number</th><th style="width:7%">Qty</th><th style="width:7%">Satuan</th>'+IDX().map(i=>`<th id="h${i}"></th>`).join('')+'<th></th></tr>';
+  $('#itemsT').style.minWidth=(640+S.n*160)+'px';
 }
 function renderRows(){
   $('#rows').innerHTML=S.items.map((it,i)=>`<tr data-i="${i}">
@@ -268,6 +277,7 @@ function renderRows(){
     <td><input type="text" id="d-${i}" data-f="desc" value="${esc(it.desc)}" aria-label="Description ${i+1}"></td>
     <td><input type="text" id="pn-${i}" data-f="pn" value="${esc(it.pn)}" aria-label="Part Number ${i+1}"></td>
     <td><input type="text" inputmode="decimal" class="num" id="q-${i}" data-f="qty" value="${esc(it.qty)}" placeholder="1" aria-label="Qty ${i+1}"></td>
+    <td><input type="text" id="u-${i}" data-f="unit" list="units" value="${esc(it.unit||'')}" placeholder="pcs" aria-label="Satuan ${i+1}"></td>
     ${IDX().map(s=>`<td class="pc" data-s="${s}"><span class="delta"></span><input type="text" inputmode="decimal" class="num" id="p-${i}-${s}" data-p="${s}" value="${esc(it.p[s])}" aria-label="Harga supplier ${s+1} item ${i+1}"></td>`).join('')}
     <td class="act"><button class="xbtn" data-del="${i}" aria-label="Hapus baris ${i+1}" title="Hapus baris">×</button></td>
   </tr>`).join('');
@@ -320,8 +330,8 @@ function recalc(){
 
   const n=S.n,cell=(f)=>IDX().map(f).join('');
   $('#foot').innerHTML=
-   `<tr><th colspan="5">TOTAL PENAWARAN (Qty × Harga)</th>${cell(s=>`<td class="v big ${s===lowC&&complete.length>1?'best':''}">${activeN?money(tot[s]):'–'}<span class="sub ${miss[s]?'warn':''}">${s===lowC&&complete.length>1?'<span class="tag">Termurah</span>':''}${miss[s]?miss[s]+' item belum ada harga':(activeN?'Semua item terisi':'')}</span></td>`)}<td></td></tr>
-    <tr><th colspan="5">BEST SUPPLIER</th><td colspan="${n}"><select id="bestSel" aria-label="Best Supplier"><option value="-1">Pilih 1 supplier</option>${IDX().map(i=>`<option value="${i}" ${i===b?'selected':''}>${esc(names[i])}</option>`).join('')}</select></td><td></td></tr>`;
+   `<tr><th colspan="6">TOTAL PENAWARAN (Qty × Harga)</th>${cell(s=>`<td class="v big ${s===lowC&&complete.length>1?'best':''}">${activeN?money(tot[s]):'–'}<span class="sub ${miss[s]?'warn':''}">${s===lowC&&complete.length>1?'<span class="tag">Termurah</span>':''}${miss[s]?miss[s]+' item belum ada harga':(activeN?'Semua item terisi':'')}</span></td>`)}<td></td></tr>
+    <tr><th colspan="6">BEST SUPPLIER</th><td colspan="${n}"><select id="bestSel" aria-label="Best Supplier"><option value="-1">Pilih 1 supplier</option>${IDX().map(i=>`<option value="${i}" ${i===b?'selected':''}>${esc(names[i])}</option>`).join('')}</select></td><td></td></tr>`;
 
   const saving=(b>=0&&complete.includes(b)&&complete.length>=2)?tot[highC]-selTotal:null;
   $('#stats').innerHTML=
@@ -420,8 +430,8 @@ async function saveDb(force){
       const ex=await sb('quotations?pr_no=eq.'+encodeURIComponent(pr)+'&select=updated_at');
       if(ex&&ex.length){
         dbp.hidden=false;
-        dbp.innerHTML='<div class="msg"><span></span><button class="btn danger" id="ovY">Ya, timpa</button><button class="btn" id="ovN">Batal</button></div>';
-        dbp.querySelector('span').textContent='NO PR "'+pr+'" sudah tersimpan ('+fdate(ex[0].updated_at)+'). Timpa dengan isi form sekarang?';
+        dbp.innerHTML='<div class="msg"><span></span><button class="btn danger" id="ovY">Ya, perbarui</button><button class="btn" id="ovN">Batal</button></div>';
+        dbp.querySelector('span').textContent='NO PR "'+pr+'" sudah tersimpan ('+fdate(ex[0].updated_at)+'). Perbarui dengan isi form sekarang?';
         $('#ovY').onclick=()=>{dbp.hidden=true;saveDb(true)};$('#ovN').onclick=()=>{dbp.hidden=true};return;
       }
     }
@@ -435,7 +445,7 @@ async function openDb(q){
   q=(q||'').replace(/[*,()%]/g,'').trim();
   dbp.hidden=false;
   if(!dbp.querySelector('#dbQ')){
-    dbp.innerHTML='<div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Tutup</button></div><div id="dbList" class="dbl"></div>';
+    dbp.innerHTML='<div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Tutup</button></div><div class="hint" style="margin-bottom:8px">Klik baris untuk membuka dan mengedit. Setelah diubah, klik Simpan ke database untuk memperbarui.</div><div id="dbList" class="dbl"></div>';
     $('#dbQ').addEventListener('input',e=>{clearTimeout(openDb.t);openDb.t=setTimeout(()=>openDb(e.target.value),300)});
     $('#dbClose').onclick=()=>{dbp.hidden=true;dbp.innerHTML=''};
   }
@@ -447,14 +457,34 @@ async function openDb(q){
     if(!rows||!rows.length){L.textContent=q?'Tidak ada NO PR yang cocok.':'Belum ada data tersimpan.';L.style.padding='10px 12px';return}
     L.style.padding='';
     const h=document.createElement('div');h.className='dbr dbh';
-    ['NO PR','Best Supplier','Total','Disimpan'].forEach(t=>{const x=document.createElement('span');x.textContent=t;h.appendChild(x)});L.appendChild(h);
+    ['NO PR','Best Supplier','Total','Disimpan'].forEach(t=>{const x=document.createElement('span');x.textContent=t;h.appendChild(x)});const hw=document.createElement('div');hw.className='dbw';hw.appendChild(h);const sp=document.createElement('span');sp.className='dbsp';hw.appendChild(sp);L.appendChild(hw);
     rows.forEach(r=>{
       const b=document.createElement('button');b.className='dbr';b.type='button';b.dataset.pr=r.pr_no;
       const v=[r.pr_no,r.best_supplier||'-',r.total_best?new Intl.NumberFormat(r.currency==='IDR'?'id-ID':'en-US',{style:'currency',currency:r.currency,maximumFractionDigits:r.currency==='IDR'?0:2}).format(r.total_best).replace(/ /g,' '):'-',fdate(r.updated_at)];
       v.forEach((t,i)=>{const x=document.createElement('span');x.textContent=t;if(i===2)x.className='mo';b.appendChild(x)});
-      b.onclick=()=>loadDb(r.pr_no);L.appendChild(b);
+      b.onclick=()=>loadDb(r.pr_no);
+      const w=document.createElement('div');w.className='dbw';w.appendChild(b);
+      const d=document.createElement('button');d.type='button';d.className='dbdel';d.textContent='Hapus';d.setAttribute('aria-label','Hapus '+r.pr_no);
+      d.onclick=()=>askDel(w,r.pr_no);w.appendChild(d);L.appendChild(w);
     });
   }catch(e){L.textContent='Gagal memuat: '+e.message}
+}
+function askDel(w,pr){
+  w.textContent='';w.classList.add('dbconf');
+  const m=document.createElement('span');m.textContent='Hapus NO PR "'+pr+'" dari database? Tidak bisa dikembalikan.';
+  const y=document.createElement('button');y.className='btn danger';y.type='button';y.textContent='Ya, hapus';
+  const n=document.createElement('button');n.className='btn';n.type='button';n.textContent='Batal';
+  w.append(m,y,n);
+  n.onclick=()=>openDb($('#dbQ')?$('#dbQ').value:'');
+  y.onclick=async()=>{
+    y.disabled=true;
+    try{
+      const r=await sb('quotations?pr_no=eq.'+encodeURIComponent(pr),{method:'DELETE',headers:{Prefer:'return=representation'}});
+      if(!r||!r.length)throw new Error('data tidak terhapus (cek izin database)');
+      toast('Dihapus: '+pr);
+    }catch(e){toast('Gagal menghapus: '+e.message)}
+    openDb($('#dbQ')?$('#dbQ').value:'');
+  };
 }
 async function loadDb(pr){
   try{
@@ -495,7 +525,7 @@ function buildPdf(){
     columnStyles:{0:{cellWidth:45,fontStyle:'bold',fillColor:[227,238,247]}}});
   /* item */
   const priceW=n<=3?30:n===4?26:n===5?23:21;
-  const descW=CW-10-40-30-14-n*priceW;
+  const descW=CW-10-40-30-14-14-n*priceW;
   const body=[],low=[];
   S.items.forEach((it,i)=>{
     const p=it.p.slice(0,n).map(num).map(v=>(isNaN(v)||v<=0)?NaN:v);
@@ -504,14 +534,14 @@ function buildPdf(){
     let m=-1;vi.forEach(j=>{if(m<0||p[j]<p[m])m=j});
     const r=it.sel==='auto'?m:+it.sel;
     low.push(vi.length>=2?p.map(v=>!isNaN(v)&&v===p[m]):p.map(()=>false));
-    body.push([body.length+1,it.name,it.desc,it.pn,it.qty.trim()||'1',...p.map(v=>isNaN(v)?'-':plain(v)),]);
+    body.push([body.length+1,it.name,it.desc,it.pn,it.qty.trim()||'1',it.unit||'',...p.map(v=>isNaN(v)?'-':plain(v)),]);
   });
-  const cs={0:{cellWidth:10,halign:'center'},1:{cellWidth:40},2:{cellWidth:descW},3:{cellWidth:30},4:{cellWidth:14,halign:'right'}};
-  for(let i=0;i<n;i++)cs[5+i]={cellWidth:priceW,halign:'right'};
+  const cs={0:{cellWidth:10,halign:'center'},1:{cellWidth:40},2:{cellWidth:descW},3:{cellWidth:30},4:{cellWidth:14,halign:'right'},5:{cellWidth:14,halign:'center'}};
+  for(let i=0;i<n;i++)cs[6+i]={cellWidth:priceW,halign:'right'};
   doc.autoTable({startY:doc.lastAutoTable.finalY+5,margin:{left:M,right:M},theme:'grid',
-    head:[['No.','Item Name','Description','Part Number','Qty',...c.names.map(x=>x+' Price ('+(S.cur==='IDR'?'Rp':'$')+')')]],
-    body:body.length?body:[['','','','','',...c.names.map(()=>'')]],
-    foot:[[{content:'TOTAL PENAWARAN (Qty x Harga)',colSpan:5,styles:{halign:'right'}},...c.tot.slice(0,n).map(v=>v>0?plain(v):'-')]],
+    head:[['No.','Item Name','Description','Part Number','Qty','Satuan',...c.names.map(x=>x+' Price ('+(S.cur==='IDR'?'Rp':'$')+')')]],
+    body:body.length?body:[['','','','','','',...c.names.map(()=>'')]],
+    foot:[[{content:'TOTAL PENAWARAN (Qty x Harga)',colSpan:6,styles:{halign:'right'}},...c.tot.slice(0,n).map(v=>v>0?plain(v):'-')]],
     showFoot:'lastPage',
     styles:{fontSize:n>=5?7:8,cellPadding:1.5,lineColor:[213,220,227],lineWidth:.2,textColor:[23,33,43],overflow:'linebreak'},
     headStyles:{fillColor:NAVY,textColor:255,halign:'center',fontSize:n>=5?6.5:7.5},
@@ -566,14 +596,14 @@ $('#copy').onclick=()=>{
   R.push(['QUOTATION COMPARISON']);R.push(['NO PR : '+(S.prNo||'')]);R.push([]);
   R.push(['SUPPLIER',...IDX().map(i=>'SUPPLIER '+(i+1))]);
   infoRows.forEach(([k,l])=>R.push([l,...S.sup.slice(0,S.n).map(s=>s[k])]));
-  R.push([]);R.push(['No.','Item Name','Description','Part Number','Qty',...c.names.map(x=>x+' Price')]);
+  R.push([]);R.push(['No.','Item Name','Description','Part Number','Qty','Satuan',...c.names.map(x=>x+' Price')]);
   S.items.forEach((it,i)=>{
     const p=it.p.slice(0,S.n).map(num).map(v=>(isNaN(v)||v<=0)?NaN:v);const vi=p.map((v,j)=>isNaN(v)?-1:j).filter(j=>j>=0);
     let m=-1;vi.forEach(j=>{if(m<0||p[j]<p[m])m=j});const r=it.sel==='auto'?m:+it.sel;
     if(!(it.name||it.desc||it.pn||it.qty||vi.length))return;
-    R.push([i+1,it.name,it.desc,it.pn,it.qty,...p.map(n)]);
+    R.push([i+1,it.name,it.desc,it.pn,it.qty,it.unit||'',...p.map(n)]);
   });
-  R.push([]);R.push(['TOTAL (Qty x Harga)','','','','',...c.tot.slice(0,S.n).map(v=>c.activeN?v:'')]);
+  R.push([]);R.push(['TOTAL (Qty x Harga)','','','','','',...c.tot.slice(0,S.n).map(v=>c.activeN?v:'')]);
   R.push(['BEST SUPPLIER',c.b>=0?c.names[c.b]:'']);R.push(['Total Best Supplier',c.selTotal||'']);
   R.push([]);R.push(['RECOMMENDATION / REMARKS']);R.push([S.rec]);R.push([]);
   const ap=approver(),apP=ap.k?APPR[ap.k]:null;
