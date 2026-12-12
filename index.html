@@ -57,6 +57,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 .dbp{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.dbp .dbnew{width:100%;padding:11px 14px;margin-bottom:10px;text-align:center;font-size:.95rem}
+.dbp .dbnm{margin-bottom:10px;padding:8px 12px;background:var(--warn-bg);color:var(--warn);border-radius:6px}
 .dbp .dbq{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .dbp .dbq input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:var(--field)}
 .dbp .dbl{display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:6px;overflow:hidden}
@@ -454,7 +456,11 @@ function buildBody(){
   const data=Object.assign({},S,{example:false});delete data.dbId;
   return{pr_no:pr,best_supplier:c.b>=0?c.names[c.b]:null,total_best:c.selTotal||null,currency:S.cur,supplier_count:S.n,data};
 }
+function closeDb(){dbp.hidden=true;dbp.innerHTML='';$('.sheet').hidden=false;$('#exNote').hidden=!S.example}
+function hasData(){return !!((S.prNo||'').trim()||S.items.some(it=>it.name.trim()||it.p.some(v=>String(v).trim())))}
+function newForm(){const c=S.cur;S=blank();S.cur=c;draw();save();closeDb();toast('Form baru siap diisi')}
 async function saveDb(mode){
+  if(dbp.querySelector('#dbQ'))closeDb();
   const pr=(S.prNo||'').trim();
   if(!pr){toast('Isi NO PR di kop dulu');$('#prNo').focus();return}
   if(!mode&&S.dbId){
@@ -480,11 +486,20 @@ async function saveDb(mode){
 }
 async function openDb(q){
   q=(q||'').replace(/[*,()%]/g,'').trim();
-  dbp.hidden=false;
+  dbp.hidden=false;$('.sheet').hidden=true;$('#exNote').hidden=true;
   if(!dbp.querySelector('#dbQ')){
-    dbp.innerHTML='<div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Tutup</button></div><div class="hint" style="margin-bottom:8px">Klik baris untuk membuka dan mengedit. Tombol Hapus menghapus satu data yang salah simpan. NO PR yang sama boleh tersimpan lebih dari satu.</div><div id="dbList" class="dbl"></div>';
+    dbp.innerHTML='<button class="btn primary dbnew" id="dbNew" type="button">+ Buat quotation baru</button><div id="dbNewMsg"></div><div class="dbq"><input type="search" id="dbQ" placeholder="Cari NO PR" aria-label="Cari NO PR"><button class="btn" id="dbClose">Kembali ke form</button></div><div class="hint" style="margin-bottom:8px">Klik baris untuk membuka dan mengedit. Tombol Hapus menghapus satu data yang salah simpan. NO PR yang sama boleh tersimpan lebih dari satu.</div><div id="dbList" class="dbl"></div>';
     $('#dbQ').addEventListener('input',e=>{clearTimeout(openDb.t);openDb.t=setTimeout(()=>openDb(e.target.value),300)});
-    $('#dbClose').onclick=()=>{dbp.hidden=true;dbp.innerHTML=''};
+    $('#dbClose').onclick=closeDb;
+    $('#dbNew').onclick=()=>{
+      if(hasData()&&!S.dbId){
+        const m=$('#dbNewMsg');m.className='msg dbnm';m.textContent='';
+        const t=document.createElement('span');t.textContent='Form yang sedang diisi belum tersimpan ke database. Buat baru tanpa menyimpan?';
+        const y=document.createElement('button');y.className='btn danger';y.type='button';y.textContent='Ya, buat baru';
+        const n=document.createElement('button');n.className='btn';n.type='button';n.textContent='Batal';
+        m.append(t,y,n);y.onclick=newForm;n.onclick=()=>{m.textContent='';m.className=''};
+      }else newForm();
+    };
   }
   const L=$('#dbList');L.textContent='Memuat...';
   try{
@@ -529,7 +544,7 @@ async function loadDb(id,pr){
   try{
     const rows=await sb('quotations?id=eq.'+encodeURIComponent(id)+'&select=data');
     if(!rows||!rows.length){toast('Data tidak ditemukan');return}
-    S=norm(rows[0].data);S.prNo=pr;S.dbId=id;draw();save();dbp.hidden=true;dbp.innerHTML='';toast('Dibuka: '+pr);
+    S=norm(rows[0].data);S.prNo=pr;S.dbId=id;draw();save();closeDb();toast('Dibuka: '+pr);
   }catch(e){toast('Gagal membuka: '+e.message)}
 }
 $('#dbSave').onclick=()=>saveDb();
