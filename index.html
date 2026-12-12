@@ -52,6 +52,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.danger:hover{border-color:var(--bad);color:var(--bad)}
 .cur{display:flex;align-items:center;gap:6px;color:var(--muted)}
 .cur select{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.dirty{position:sticky;top:max(12px,env(safe-area-inset-top,0px));z-index:5;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.dirty span{flex:1;min-width:220px;font-weight:500}
+.dirty.flash{outline:3px solid var(--warn);outline-offset:2px}
+.dirty .btn{color:var(--fg)}.dirty .btn.primary{color:#fff}
 .note{background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .note[hidden]{display:none}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -161,6 +165,7 @@ tfoot .sub.warn{color:var(--warn)}
     <button class="btn" id="dbOpen">Buka dari database</button>
   </div>
   <div class="sg">Form</div>
+  <button class="btn" id="newBtn"><b>+ Buat baru</b></button>
   <button class="btn" id="example">Muat contoh</button>
   <span id="resetArea"><button class="btn danger" id="reset">Kosongkan form</button></span>
   <div class="sg">Pengaturan</div>
@@ -170,6 +175,7 @@ tfoot .sub.warn{color:var(--warn)}
     <select id="cur"><option value="IDR">Rupiah (Rp)</option><option value="USD">US Dollar ($)</option></select></label>
 </aside>
 <div class="wrap">
+  <div class="dirty" id="dirtyBar" hidden><span id="dirtyTxt"></span><button class="btn primary" id="dSave" type="button">Simpan perubahan</button><button class="btn" id="dCancel" type="button">Batalkan perubahan</button></div>
   <div class="note" id="exNote" hidden>
     <span>Data di bawah hanya contoh. Ubah langsung atau kosongkan form untuk mulai dari nol.</span>
   </div>
@@ -367,7 +373,7 @@ function recalc(){
    `<div class="stat"><div class="k">Total Best Supplier${b>=0?': '+esc(names[b]):''}</div><div class="n">${selTotal?money(selTotal):'–'}</div><div class="h">${b<0?'Pilih supplier di baris Best Supplier':(selMiss?selMiss+' item belum ada harga':'Total penawaran supplier terpilih')}</div></div>
     <div class="stat"><div class="k">Total jika harga terendah tiap item</div><div class="n">${bestTotal?money(bestTotal):'–'}</div><div class="h">Membeli setiap item dari supplier termurahnya</div></div>
     <div class="stat"><div class="k">Hemat dibanding penawaran tertinggi</div><div class="n">${saving!==null&&selTotal?money(saving):'–'}</div><div class="h">${saving!==null&&selTotal?'Dibanding total '+names[highC]:'Perlu dua supplier dengan harga lengkap'}</div></div>`;
-  updateApprover();
+  updateApprover();checkDirty();
 }
 
 /* event */
@@ -380,15 +386,15 @@ document.addEventListener('input',e=>{
     const it=S.items[+t.closest('tr').dataset.i];
     if(t.dataset.p!==undefined)it.p[+t.dataset.p]=t.value;
     else if(t.dataset.f)it[t.dataset.f]=t.value;
-  }else if(t.id==='rec'){S.rec=t.value;save();return}
-  else if(t.id==='prNo'){S.prNo=t.value;save();return}
+  }else if(t.id==='rec'){S.rec=t.value;save();checkDirty();return}
+  else if(t.id==='prNo'){S.prNo=t.value;save();checkDirty();return}
   else return;
   S.example=false;$('#exNote').hidden=true;
   recalc();save();
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='ap-who'){S.sign.app.who=t.value;updateApprover();save();return}
+  if(t.id==='ap-who'){S.sign.app.who=t.value;updateApprover();save();checkDirty();return}
   if(t.id==='bestSel'){S.best=+t.value;recalc();save()}
 });
 document.addEventListener('focusin',e=>{
@@ -413,15 +419,15 @@ $('#addRow').onclick=()=>{S.items.push(blankItem());renderRows();recalc();save()
   const last=$('#n-'+(S.items.length-1));if(last)last.focus()};
 $('#nSup').onchange=e=>{S.n=+e.target.value;if(S.best>=S.n)S.best=-1;renderInfo();renderHead();renderRows();recalc();save()};
 $('#cur').onchange=e=>{S.cur=e.target.value;renderRows();recalc();save()};
-$('#example').onclick=()=>{S=example();draw();save();toast('Contoh dimuat')};
+$('#example').onclick=()=>{if(guard())return;S=example();draw();save();toast('Contoh dimuat')};
 function resetUI(confirming){
   $('#resetArea').innerHTML=confirming
    ?'<span class="confirm"><span>Hapus semua isian?</span><button class="btn danger" id="yes">Ya, kosongkan</button><button class="btn" id="no">Batal</button></span>'
    :'<button class="btn danger" id="reset">Kosongkan form</button>';
   if(confirming){$('#yes').onclick=()=>{const c=S.cur;S=blank();S.cur=c;draw();save();resetUI(false);toast('Form dikosongkan')};$('#no').onclick=()=>resetUI(false);$('#no').focus()}
-  else $('#reset').onclick=()=>resetUI(true);
+  else $('#reset').onclick=askReset;
 }
-$('#reset').onclick=()=>resetUI(true);
+$('#reset').onclick=askReset;
 
 $('#autoRec').onclick=()=>{
   const c=calc,b=c.b>=0?c.b:c.lowC;
@@ -456,8 +462,42 @@ function buildBody(){
   const data=Object.assign({},S,{example:false});delete data.dbId;
   return{pr_no:pr,best_supplier:c.b>=0?c.names[c.b]:null,total_best:c.selTotal||null,currency:S.cur,supplier_count:S.n,data};
 }
+var baseline=null;
+const nv=v=>{const n=num(v);return isNaN(n)?String(v==null?'':v).trim():n};
+function snap(){
+  const t=v=>String(v==null?'':v).trim();
+  return JSON.stringify({cur:S.cur,n:S.n,best:S.best,who:(S.sign&&S.sign.app&&S.sign.app.who)||'auto',pr:t(S.prNo),rec:t(S.rec),
+    sup:S.sup.slice(0,S.n).map(x=>[x.name,x.lead,x.term,x.qno,x.rem].map(t)),
+    items:S.items.map(it=>[t(it.name),t(it.desc),t(it.pn),t(it.unit),nv(it.qty),...it.p.slice(0,S.n).map(nv)])});
+}
+function setBase(){baseline=snap();try{localStorage.setItem(KEY+'-base',baseline)}catch(e){}checkDirty()}
+function checkDirty(){
+  const bar=$('#dirtyBar');if(!bar)return false;
+  const d=!!(S.dbId&&baseline!==null&&snap()!==baseline);
+  bar.hidden=!d;
+  if(d)$('#dirtyTxt').textContent='Data NO PR "'+(S.prNo||'').trim()+'" dari database sudah diubah. Simpan kembali atau batalkan perubahan.';
+  return d;
+}
+function guard(){
+  if(!checkDirty())return false;
+  toast('Simpan atau batalkan perubahan dulu');
+  const b=$('#dirtyBar');b.scrollIntoView({block:'center'});b.classList.add('flash');setTimeout(()=>b.classList.remove('flash'),1000);
+  return true;
+}
+$('#dSave').onclick=()=>saveDb('update');
+$('#dCancel').onclick=()=>{if(S.dbId)loadDb(S.dbId,S.prNo,true)};
+$('#newBtn').onclick=()=>{
+  if(guard())return;
+  if(hasData()&&!S.dbId){
+    dbp.hidden=false;
+    dbp.innerHTML='<div class="msg"><span></span><button class="btn danger" id="nwY">Ya, buat baru</button><button class="btn" id="nwN">Batal</button></div>';
+    dbp.querySelector('span').textContent='Isi form sekarang akan dikosongkan dan yang belum disimpan ke database akan hilang. Buat form baru?';
+    $('#nwY').onclick=newForm;$('#nwN').onclick=closeDb;
+  }else newForm();
+};
 function closeDb(){dbp.hidden=true;dbp.innerHTML='';$('.sheet').hidden=false;$('#exNote').hidden=!S.example}
 function hasData(){return !!((S.prNo||'').trim()||S.items.some(it=>it.name.trim()||it.p.some(v=>String(v).trim())))}
+function askReset(){if(guard())return;resetUI(true)}
 function newForm(){const c=S.cur;S=blank();S.cur=c;draw();save();closeDb();toast('Form baru siap diisi')}
 async function saveDb(mode){
   if(dbp.querySelector('#dbQ'))closeDb();
@@ -476,11 +516,11 @@ async function saveDb(mode){
     const body=buildBody();
     if(mode==='update'&&S.dbId){
       const r=await sb('quotations?id=eq.'+encodeURIComponent(S.dbId),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
-      if(r&&r.length){save();toast('Data diperbarui: '+pr);return}
+      if(r&&r.length){save();setBase();toast('Data diperbarui: '+pr);return}
       toast('Data asli sudah terhapus, disimpan sebagai data baru');
     }
     const r=await sb('quotations',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
-    S.dbId=r&&r[0]?r[0].id:undefined;save();
+    S.dbId=r&&r[0]?r[0].id:undefined;save();setBase();
     toast('Tersimpan ke database: '+pr);
   }catch(e){toast('Gagal menyimpan: '+e.message)}
 }
@@ -540,15 +580,15 @@ function askDel(w,id,pr,sup,when){
     openDb($('#dbQ')?$('#dbQ').value:'');
   };
 }
-async function loadDb(id,pr){
+async function loadDb(id,pr,cancelled){
   try{
     const rows=await sb('quotations?id=eq.'+encodeURIComponent(id)+'&select=data');
     if(!rows||!rows.length){toast('Data tidak ditemukan');return}
-    S=norm(rows[0].data);S.prNo=pr;S.dbId=id;draw();save();closeDb();toast('Dibuka: '+pr);
+    S=norm(rows[0].data);S.prNo=rows[0].data.prNo||pr||'';S.dbId=id;draw();save();closeDb();setBase();toast(cancelled?'Perubahan dibatalkan':'Dibuka: '+S.prNo);
   }catch(e){toast('Gagal membuka: '+e.message)}
 }
 $('#dbSave').onclick=()=>saveDb();
-$('#dbOpen').onclick=()=>openDb('');
+$('#dbOpen').onclick=()=>{if(guard())return;openDb('')};
 
 /* PDF */
 let dl=null,direct=false;
@@ -673,6 +713,8 @@ function draw(){
   renderInfo();renderHead();renderRows();renderSign();recalc();
 }
 draw();
+if(S.dbId){let b0=null;try{b0=localStorage.getItem(KEY+'-base')}catch(e){}baseline=b0!==null?b0:snap()}
+checkDirty();
 })();
 </script>
 
