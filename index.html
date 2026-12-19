@@ -28,6 +28,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .side #dbGrp[hidden]{display:none}
 .side .sg{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:10px;font-weight:600}
 .side .sg.first{margin-top:0}
+.side .chk{display:flex;gap:8px;align-items:center;font-size:.9rem;cursor:pointer;padding:2px 0}
+#sumB td.ship{padding:0}
+#sumB td.ship input{padding:8px 10px}
 .side .btn{width:100%;text-align:left}
 .side #resetArea{display:block}
 .side .confirm{flex-direction:column;align-items:stretch}
@@ -120,11 +123,17 @@ input.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-
 .addrow{padding:10px 14px;border-top:1px solid var(--line-soft)}
 
 tfoot td,tfoot th{padding:8px 10px;font-size:.85rem;background:var(--paper)}
+#sumB td,#sumB th{padding:8px 10px;font-size:.85rem;background:var(--paper)}
 tfoot th{text-align:right;background:var(--accent-soft)}
+#sumB th{text-align:right;background:var(--accent-soft)}
 tfoot .v{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+#sumB .v{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
 tfoot .big{font-size:1rem;font-weight:500}
+#sumB .big{font-size:1rem;font-weight:500}
 tfoot .sub{display:block;font:400 .72rem var(--sans);color:var(--muted);margin-top:2px}
+#sumB .sub{display:block;font:400 .72rem var(--sans);color:var(--muted);margin-top:2px}
 tfoot .sub.warn{color:var(--warn)}
+#sumB .sub.warn{color:var(--warn)}
 .tag{display:inline-block;font:600 .66rem var(--sans);letter-spacing:.05em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);border-radius:3px;padding:1px 6px;margin-right:6px;vertical-align:middle}
 
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line)}
@@ -168,6 +177,10 @@ tfoot .sub.warn{color:var(--warn)}
   <button class="btn" id="newBtn"><b>+ Buat baru</b></button>
   <button class="btn" id="example">Muat contoh</button>
   <span id="resetArea"><button class="btn danger" id="reset">Kosongkan form</button></span>
+  <div class="sg">Pajak dan biaya</div>
+  <label class="chk"><input type="checkbox" id="tPpn"> PPN 11%</label>
+  <label class="chk"><input type="checkbox" id="tShip"> Biaya pengiriman</label>
+  <label class="chk"><input type="checkbox" id="tPph"> PPh 2% (dipotong)</label>
   <div class="sg">Pengaturan</div>
   <label class="cur">Jumlah supplier
     <select id="nSup"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
@@ -192,6 +205,7 @@ tfoot .sub.warn{color:var(--warn)}
       <table class="items" id="itemsT">
         <thead id="theadI"></thead>
         <tbody id="rows"></tbody>
+        <tbody id="sumB"></tbody>
         <tfoot id="foot"></tfoot>
       </table>
     </div>
@@ -223,7 +237,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const blankItem=()=>({name:'',desc:'',pn:'',qty:'',unit:'',p:['','','','','',''],sel:'auto'});
 const blankSup=()=>({name:'',lead:'',term:'',qno:'',ref:'',rem:''});
 const blankSign=()=>({app:{date:'',who:'auto'}});
-const LIMIT=5000000;
+const LIMIT=5000000,PPN=0.11,PPH=0.02;
 const APPR={F:{name:'Faisal Simangunsong',role:'Direktur Operational'},P:{name:'Parto Jaya H Silitonga',role:'Project Manager'}};
 function approver(){
   const w=(S.sign.app&&S.sign.app.who)||'auto';
@@ -241,11 +255,11 @@ function updateApprover(){
   n.textContent=p?p.name:'';$('#apRole').textContent=p?p.role:'Belum ditentukan';
 }
 const MAXS=6;
-const blank=(n=15)=>({cur:'IDR',n:3,best:-1,sup:Array.from({length:MAXS},blankSup),items:Array.from({length:n},blankItem),rec:'',sign:blankSign(),example:false});
+const blank=(n=15)=>({cur:'IDR',n:3,best:-1,tax:{ppn:true,ship:true,pph:true},ship:Array(6).fill(''),sup:Array.from({length:MAXS},blankSup),items:Array.from({length:n},blankItem),rec:'',sign:blankSign(),example:false});
 
 function example(){
   const S=blank(15);
-  S.example=true;S.best=1;
+  S.example=true;S.best=1;S.ship=['250000','350000','0','','',''];
   S.sup=[
     {name:'PT Mitra Teknik Nusantara',lead:'7 hari kerja',term:'Net 30',qno:'QT/0412/XII/2026 · 3 Des 2026',ref:'mitrateknik.example/qt-0412',rem:'Harga belum termasuk PPN'},
     {name:'CV Sentra Komputindo',lead:'14 hari kerja',term:'DP 30%, pelunasan saat kirim',qno:'SK-1187 · 4 Des 2026',ref:'',rem:'Garansi unit 3 tahun'},
@@ -266,7 +280,7 @@ function example(){
 
 function load(){
   try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);
-    if(o&&Array.isArray(o.items)&&Array.isArray(o.sup)&&o.sup.length>=3){const r=Object.assign(blank(),o);
+    if(o&&Array.isArray(o.items)&&Array.isArray(o.sup)&&o.sup.length>=3){const r=Object.assign(blank(),o);r.tax=o.tax||{ppn:false,ship:false,pph:false};r.ship=(o.ship||[]).concat(Array(6).fill('')).slice(0,6);
       while(r.sup.length<MAXS)r.sup.push(blankSup());
       r.items.forEach(it=>{it.p=(it.p||[]).slice(0,MAXS);while(it.p.length<MAXS)it.p.push('')});
       r.n=Math.min(MAXS,Math.max(1,+r.n||3));if(!Number.isInteger(r.best)||r.best>=r.n)r.best=-1;return r}}}catch(e){}
@@ -319,6 +333,16 @@ function renderRows(){
   [...document.querySelectorAll('#rows tr')].forEach(tr=>{
     tr.querySelectorAll('input.num').forEach(inp=>fmtField(inp));
   });
+  renderSum();
+}
+function renderSum(){
+  const cells=f=>IDX().map(f).join('');
+  $('#sumB').innerHTML=
+   `<tr><th colspan="6">SUBTOTAL (Qty × Harga)</th>${cells(s=>`<td class="v big" data-sub="${s}"></td>`)}<td></td></tr>
+    <tr id="rShip"><th colspan="6">BIAYA PENGIRIMAN</th>${cells(s=>`<td class="ship"><input type="text" inputmode="decimal" class="num" id="sh-${s}" data-ship="${s}" value="${esc(S.ship[s])}" placeholder="0" aria-label="Biaya pengiriman supplier ${s+1}"></td>`)}<td></td></tr>
+    <tr id="rPpn"><th colspan="6">PPN 11%</th>${cells(s=>`<td class="v" data-ppn="${s}"></td>`)}<td></td></tr>
+    <tr id="rPph"><th colspan="6">PPh 2% (dipotong)</th>${cells(s=>`<td class="v" data-pph="${s}"></td>`)}<td></td></tr>`;
+  $('#sumB').querySelectorAll('input.num').forEach(fmtField);
 }
 function fmtField(inp){
   const v=num(inp.value);
@@ -357,21 +381,27 @@ function recalc(){
     p.forEach((v,s)=>{if(!isNaN(v))tot[s]+=v*q;else if(active)miss[s]++});
     if(minI>=0)bestTotal+=min*q;
   });
-  const b=(S.best>=0&&S.best<S.n)?S.best:-1;selTotal=b>=0?tot[b]:0;selMiss=b>=0?miss[b]:0;
+  const shipV=Array(MAXS).fill(0),ppnV=Array(MAXS).fill(0),pphV=Array(MAXS).fill(0),grand=Array(MAXS).fill(0);
+  IDX().forEach(s=>{const sv=num(S.ship[s]);shipV[s]=(S.tax.ship&&!isNaN(sv)&&sv>0)?sv:0;ppnV[s]=S.tax.ppn?PPN*(tot[s]+shipV[s]):0;pphV[s]=S.tax.pph?PPH*tot[s]:0;grand[s]=tot[s]+shipV[s]+ppnV[s]-pphV[s]});
+  const b=(S.best>=0&&S.best<S.n)?S.best:-1;selTotal=(b>=0&&tot[b]>0)?grand[b]:0;selMiss=b>=0?miss[b]:0;
   const complete=IDX().filter(s=>activeN>0&&miss[s]===0);
-  let lowC=-1;complete.forEach(s=>{if(lowC<0||tot[s]<tot[lowC])lowC=s});
-  const highC=complete.reduce((a,s)=>(a<0||tot[s]>tot[a])?s:a,-1);
-  calc={b,names,tot,miss,cnt,val,activeN,selTotal,bestTotal,selMiss,complete,lowC,highC};
+  let lowC=-1;complete.forEach(s=>{if(lowC<0||grand[s]<grand[lowC])lowC=s});
+  const highC=complete.reduce((a,s)=>(a<0||grand[s]>grand[a])?s:a,-1);
+  calc={b,names,tot,shipV,ppnV,pphV,grand,miss,cnt,val,activeN,selTotal,bestTotal,selMiss,complete,lowC,highC};
 
   const n=S.n,cell=(f)=>IDX().map(f).join('');
   $('#foot').innerHTML=
-   `<tr><th colspan="6">TOTAL PENAWARAN (Qty × Harga)</th>${cell(s=>`<td class="v big ${s===lowC&&complete.length>1?'best':''}">${activeN?money(tot[s]):'–'}<span class="sub ${miss[s]?'warn':''}">${s===lowC&&complete.length>1?'<span class="tag">Termurah</span>':''}${miss[s]?miss[s]+' item belum ada harga':(activeN?'Semua item terisi':'')}</span></td>`)}<td></td></tr>
+   `<tr><th colspan="6">GRAND TOTAL</th>${cell(s=>`<td class="v big">${tot[s]>0?money(grand[s]):'–'}<span class="sub">${s===lowC&&complete.length>1?'<span class="tag">Termurah</span>':''}</span></td>`)}<td></td></tr>
     <tr><th colspan="6">BEST SUPPLIER</th><td colspan="${n}"><select id="bestSel" aria-label="Best Supplier"><option value="-1">Pilih 1 supplier</option>${IDX().map(i=>`<option value="${i}" ${i===b?'selected':''}>${esc(names[i])}</option>`).join('')}</select></td><td></td></tr>`;
 
-  const saving=(b>=0&&complete.includes(b)&&complete.length>=2)?tot[highC]-selTotal:null;
+  $('#sumB').querySelectorAll('[data-sub]').forEach(td=>{const x=+td.dataset.sub;td.innerHTML=(activeN?money(tot[x]):'–')+'<span class="sub '+(miss[x]?'warn':'')+'">'+(miss[x]?miss[x]+' item belum ada harga':(activeN?'Semua item terisi':''))+'</span>'});
+  $('#sumB').querySelectorAll('[data-ppn]').forEach(td=>{const x=+td.dataset.ppn;td.textContent=tot[x]>0?money(ppnV[x]):'–'});
+  $('#sumB').querySelectorAll('[data-pph]').forEach(td=>{const x=+td.dataset.pph;td.textContent=tot[x]>0?'-'+money(pphV[x]):'–'});
+  $('#rShip').hidden=!S.tax.ship;$('#rPpn').hidden=!S.tax.ppn;$('#rPph').hidden=!S.tax.pph;
+  const saving=(b>=0&&complete.includes(b)&&complete.length>=2)?grand[highC]-selTotal:null;
   $('#stats').innerHTML=
-   `<div class="stat"><div class="k">Total Best Supplier${b>=0?': '+esc(names[b]):''}</div><div class="n">${selTotal?money(selTotal):'–'}</div><div class="h">${b<0?'Pilih supplier di baris Best Supplier':(selMiss?selMiss+' item belum ada harga':'Total penawaran supplier terpilih')}</div></div>
-    <div class="stat"><div class="k">Total jika harga terendah tiap item</div><div class="n">${bestTotal?money(bestTotal):'–'}</div><div class="h">Membeli setiap item dari supplier termurahnya</div></div>
+   `<div class="stat"><div class="k">Total Best Supplier${b>=0?': '+esc(names[b]):''}</div><div class="n">${selTotal?money(selTotal):'–'}</div><div class="h">${b<0?'Pilih supplier di baris Best Supplier':(selMiss?selMiss+' item belum ada harga':'Termasuk ongkir dan pajak yang aktif')}</div></div>
+    <div class="stat"><div class="k">Total jika harga terendah tiap item</div><div class="n">${bestTotal?money(bestTotal):'–'}</div><div class="h">Sebelum ongkir dan pajak</div></div>
     <div class="stat"><div class="k">Hemat dibanding penawaran tertinggi</div><div class="n">${saving!==null&&selTotal?money(saving):'–'}</div><div class="h">${saving!==null&&selTotal?'Dibanding total '+names[highC]:'Perlu dua supplier dengan harga lengkap'}</div></div>`;
   updateApprover();checkDirty();
 }
@@ -382,6 +412,7 @@ document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.sup!==undefined){setSup(+t.dataset.sup,t.dataset.k,t.value)}
   else if(t.dataset.sg){S.sign[t.dataset.sg][t.dataset.k]=t.value}
+  else if(t.dataset.ship!==undefined){S.ship[+t.dataset.ship]=t.value}
   else if(t.closest('#rows')){
     const it=S.items[+t.closest('tr').dataset.i];
     if(t.dataset.p!==undefined)it.p[+t.dataset.p]=t.value;
@@ -395,15 +426,17 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='ap-who'){S.sign.app.who=t.value;updateApprover();save();checkDirty();return}
+  if(t.id==='tPpn'||t.id==='tShip'||t.id==='tPph'){S.tax[{tPpn:'ppn',tShip:'ship',tPph:'pph'}[t.id]]=t.checked;S.example=false;$('#exNote').hidden=true;recalc();save();return}
   if(t.id==='bestSel'){S.best=+t.value;recalc();save()}
 });
 document.addEventListener('focusin',e=>{
   const t=e.target;
-  if(t.matches&&t.matches('#rows input.num')){const v=num(t.value);if(!isNaN(v)&&t.value.trim()!==''){t.value=String(v).replace('.',S.cur==='IDR'?',':'.')}}
+  if(t.matches&&t.matches('#rows input.num,#sumB input.num')){const v=num(t.value);if(!isNaN(v)&&t.value.trim()!==''){t.value=String(v).replace('.',S.cur==='IDR'?',':'.')}}
 });
 document.addEventListener('focusout',e=>{
   const t=e.target;
-  if(t.matches&&t.matches('#rows input.num')){
+  if(t.matches&&t.matches('#rows input.num,#sumB input.num')){
+    if(t.dataset.ship!==undefined){fmtField(t);S.ship[+t.dataset.ship]=t.value;recalc();save();return}
     const it=S.items[+t.closest('tr').dataset.i];
     fmtField(t);
     if(t.dataset.p!==undefined)it.p[+t.dataset.p]=t.value;else it.qty=t.value;
@@ -431,9 +464,9 @@ $('#reset').onclick=askReset;
 
 $('#autoRec').onclick=()=>{
   const c=calc,b=c.b>=0?c.b:c.lowC;
-  if(b<0||!(c.tot[b]>0)){toast('Isi harga dan pilih Best Supplier dulu');return}
-  let t=`Berdasarkan perbandingan ${c.activeN} item, ${c.names[b]} ditetapkan sebagai Best Supplier dengan total penawaran ${money(c.tot[b])}`;
-  if(c.complete.length>1&&c.highC!==b&&c.tot[c.highC]>c.tot[b]){const d=c.tot[c.highC]-c.tot[b];t+=`, lebih hemat ${money(d)} (${(d/c.tot[c.highC]*100).toFixed(1)}%) dibanding ${c.names[c.highC]}`}
+  if(b<0||!(c.grand[b]>0)){toast('Isi harga dan pilih Best Supplier dulu');return}
+  let t=`Berdasarkan perbandingan ${c.activeN} item, ${c.names[b]} ditetapkan sebagai Best Supplier dengan total penawaran ${money(c.grand[b])}`;
+  if(c.complete.length>1&&c.highC!==b&&c.grand[c.highC]>c.grand[b]){const d=c.grand[c.highC]-c.grand[b];t+=`, lebih hemat ${money(d)} (${(d/c.grand[c.highC]*100).toFixed(1)}%) dibanding ${c.names[c.highC]}`}
   t+='.';
   const L=S.sup[b];if(L.lead||L.term)t+=` Lead time ${L.lead||'-'}, pembayaran ${L.term||'-'}.`;
   $('#rec').value=t;S.rec=t;save();
@@ -449,7 +482,7 @@ async function sb(path,opt={}){
   const t=await r.text();return t?JSON.parse(t):null;
 }
 function norm(o){
-  const r=Object.assign(blank(),o);
+  const r=Object.assign(blank(),o);r.tax=o.tax||{ppn:false,ship:false,pph:false};r.ship=(o.ship||[]).concat(Array(6).fill('')).slice(0,6);
   while(r.sup.length<MAXS)r.sup.push(blankSup());
   r.items.forEach(it=>{it.p=(it.p||[]).slice(0,MAXS);while(it.p.length<MAXS)it.p.push('')});
   r.n=Math.min(MAXS,Math.max(1,+r.n||3));if(!Number.isInteger(r.best)||r.best>=r.n)r.best=-1;
@@ -466,7 +499,7 @@ var baseline=null;
 const nv=v=>{const n=num(v);return isNaN(n)?String(v==null?'':v).trim():n};
 function snap(){
   const t=v=>String(v==null?'':v).trim();
-  return JSON.stringify({cur:S.cur,n:S.n,best:S.best,who:(S.sign&&S.sign.app&&S.sign.app.who)||'auto',pr:t(S.prNo),rec:t(S.rec),
+  return JSON.stringify({cur:S.cur,n:S.n,best:S.best,tax:[!!S.tax.ppn,!!S.tax.ship,!!S.tax.pph],ship:S.ship.slice(0,S.n).map(nv),who:(S.sign&&S.sign.app&&S.sign.app.who)||'auto',pr:t(S.prNo),rec:t(S.rec),
     sup:S.sup.slice(0,S.n).map(x=>[x.name,x.lead,x.term,x.qno,x.rem].map(t)),
     items:S.items.map(it=>[t(it.name),t(it.desc),t(it.pn),t(it.unit),nv(it.qty),...it.p.slice(0,S.n).map(nv)])});
 }
@@ -614,11 +647,18 @@ function buildPdf(){
   doc.autoTable({startY:M+23,margin:{left:M,right:M},theme:'grid',
     head:[['SUPPLIER',...sup.map((_,i)=>'SUPPLIER '+(i+1))]],
     body:infoRows.map(([k,l])=>[l,...sup.map(s=>s[k]||'')]),
-    styles:{fontSize:8,cellPadding:1.6,lineColor:[213,220,227],lineWidth:.2,textColor:[23,33,43],overflow:'linebreak'},
+    styles:{fontSize:8,cellPadding:1.15,lineColor:[213,220,227],lineWidth:.2,textColor:[23,33,43],overflow:'linebreak'},
     headStyles:{fillColor:NAVY,textColor:255,halign:'center'},
     columnStyles:{0:{cellWidth:45,fontStyle:'bold',fillColor:[227,238,247]}}});
   /* item */
   const priceW=n<=3?30:n===4?26:n===5?23:21;
+  const fmt0=v=>v>0?plain(v):'-';
+  const frow=(label,vals)=>[{content:label,colSpan:6,styles:{halign:'right'}},...vals];
+  const foot=[frow('SUBTOTAL (Qty x Harga)',c.tot.slice(0,n).map(fmt0))];
+  if(S.tax.ship)foot.push(frow('BIAYA PENGIRIMAN',c.shipV.slice(0,n).map(fmt0)));
+  if(S.tax.ppn)foot.push(frow('PPN 11%',c.ppnV.slice(0,n).map((v,i)=>c.tot[i]>0?plain(v):'-')));
+  if(S.tax.pph)foot.push(frow('PPh 2% (dipotong)',c.pphV.slice(0,n).map((v,i)=>c.tot[i]>0?'-'+plain(v):'-')));
+  foot.push(frow('GRAND TOTAL',c.grand.slice(0,n).map((v,i)=>c.tot[i]>0?plain(v):'-')));
   const descW=CW-10-40-30-14-14-n*priceW;
   const body=[],low=[];
   S.items.forEach((it,i)=>{
@@ -632,24 +672,24 @@ function buildPdf(){
   });
   const cs={0:{cellWidth:10,halign:'center'},1:{cellWidth:40},2:{cellWidth:descW},3:{cellWidth:30},4:{cellWidth:14,halign:'right'},5:{cellWidth:14,halign:'center'}};
   for(let i=0;i<n;i++)cs[6+i]={cellWidth:priceW,halign:'right'};
-  doc.autoTable({startY:doc.lastAutoTable.finalY+5,margin:{left:M,right:M},theme:'grid',
+  doc.autoTable({startY:doc.lastAutoTable.finalY+4,margin:{left:M,right:M},theme:'grid',
     head:[['No.','Item Name','Description','Part Number','Qty','Satuan',...c.names.map(x=>x+' Price ('+(S.cur==='IDR'?'Rp':'$')+')')]],
     body:body.length?body:[['','','','','','',...c.names.map(()=>'')]],
-    foot:[[{content:'TOTAL PENAWARAN (Qty x Harga)',colSpan:6,styles:{halign:'right'}},...c.tot.slice(0,n).map(v=>v>0?plain(v):'-')]],
+    foot,
     showFoot:'lastPage',
-    styles:{fontSize:n>=5?7:8,cellPadding:1.5,lineColor:[213,220,227],lineWidth:.2,textColor:[23,33,43],overflow:'linebreak'},
+    styles:{fontSize:n>=5?7:8,cellPadding:1.05,lineColor:[213,220,227],lineWidth:.2,textColor:[23,33,43],overflow:'linebreak'},
     headStyles:{fillColor:NAVY,textColor:255,halign:'center',fontSize:n>=5?6.5:7.5},
     footStyles:{fillColor:[227,238,247],textColor:[23,33,43],fontStyle:'bold',halign:'right'},
     columnStyles:cs,
     });
-  let y=doc.lastAutoTable.finalY+5;
+  let y=doc.lastAutoTable.finalY+4;
   doc.setFontSize(9);doc.setFont('helvetica','bold');
   doc.text('Best Supplier: '+(c.b>=0?c.names[c.b]:'-')+'     Total: '+(c.selTotal?mny(c.selTotal):'-'),M,y+2);
   doc.setFont('helvetica','normal');
   /* rekomendasi */
-  y+=8;
+  y+=6;
   const lines=doc.splitTextToSize(S.rec||'-',CW-100);
-  const recH=6+lines.length*4+4,signH=34;
+  const recH=6+lines.length*4+4,signH=32;
   if(y+Math.max(recH,signH)>210-M){doc.addPage();y=M}
   doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(27,94,145);
   doc.text('RECOMMENDATION / REMARKS',M,y);
@@ -697,7 +737,12 @@ $('#copy').onclick=()=>{
     if(!(it.name||it.desc||it.pn||it.qty||vi.length))return;
     R.push([i+1,it.name,it.desc,it.pn,it.qty,it.unit||'',...p.map(n)]);
   });
-  R.push([]);R.push(['TOTAL (Qty x Harga)','','','','','',...c.tot.slice(0,S.n).map(v=>c.activeN?v:'')]);
+  R.push([]);const q6=['','','','','',''];
+  R.push(['SUBTOTAL (Qty x Harga)',...q6.slice(1),...c.tot.slice(0,S.n).map(v=>c.activeN?v:'')]);
+  if(S.tax.ship)R.push(['BIAYA PENGIRIMAN',...q6.slice(1),...c.shipV.slice(0,S.n).map(v=>v||'')]);
+  if(S.tax.ppn)R.push(['PPN 11%',...q6.slice(1),...c.ppnV.slice(0,S.n).map(v=>v||'')]);
+  if(S.tax.pph)R.push(['PPh 2% (dipotong)',...q6.slice(1),...c.pphV.slice(0,S.n).map(v=>v?-v:'')]);
+  R.push(['GRAND TOTAL',...q6.slice(1),...c.grand.slice(0,S.n).map((v,i)=>c.tot[i]>0?v:'')]);
   R.push(['BEST SUPPLIER',c.b>=0?c.names[c.b]:'']);R.push(['Total Best Supplier',c.selTotal||'']);
   R.push([]);R.push(['RECOMMENDATION / REMARKS']);R.push([S.rec]);R.push([]);
   const ap=approver(),apP=ap.k?APPR[ap.k]:null;
@@ -709,7 +754,7 @@ $('#copy').onclick=()=>{
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 
 function draw(){
-  $('#cur').value=S.cur;$('#nSup').value=String(S.n);$('#rec').value=S.rec||'';$('#prNo').value=S.prNo||'';$('#exNote').hidden=!S.example;
+  $('#tPpn').checked=!!S.tax.ppn;$('#tShip').checked=!!S.tax.ship;$('#tPph').checked=!!S.tax.pph;$('#cur').value=S.cur;$('#nSup').value=String(S.n);$('#rec').value=S.rec||'';$('#prNo').value=S.prNo||'';$('#exNote').hidden=!S.example;
   renderInfo();renderHead();renderRows();renderSign();recalc();
 }
 draw();
